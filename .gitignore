@@ -6,3 +6,4 @@ projects/
 *.elf
 *.map
 *.lst
+.DS_Store
