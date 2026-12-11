@@ -1,0 +1,31 @@
+{
+  "name": "avr-sim",
+  "version": "1.0.0",
+  "description": "Local web simulator for the ATmega1284P microcontroller course: compile C, run on simavr, build circuits on a virtual breadboard",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node server/server.js",
+    "test": "node test/host.test.mjs && node test/model.test.mjs",
+    "postinstall": "node build.mjs",
+    "test:ui": "node test/ui.smoke.mjs",
+    "presets": "node tools/make-presets.mjs",
+    "regs": "node tools/gen-regs.mjs"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.8.0",
+    "@codemirror/lang-cpp": "^6.0.2",
+    "@codemirror/language": "^6.10.0",
+    "@codemirror/lint": "^6.8.0",
+    "@codemirror/state": "^6.5.0",
+    "@codemirror/theme-one-dark": "^6.1.2",
+    "@codemirror/view": "^6.36.0",
+    "@wokwi/elements": "^1.9.0",
+    "esbuild": "^0.25.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
+}
