@@ -7,10 +7,13 @@ export const PITCH = 12;
 // global row index g -> info
 export const ROWS = [];
 for (let r = 0; r < 4; r++) {
-  ROWS.push({ kind: 'rail', pair: r, pol: '+' }, { kind: 'rail', pair: r, pol: '-' });
+  ROWS.push({ kind: 'rail', pair: r, pol: '-' }, { kind: 'rail', pair: r, pol: '+' });   // blue (-) row on top, red (+) row below (script figure)
   if (r < 3) for (let i = 0; i < 10; i++) ROWS.push({ kind: 'area', area: r, row: i, label: 'ABCDEFGHIJ'[i] });
 }
 export const NROWS = ROWS.length; // 38
+// named rows: railRow(1,'+') = plus rail of the 2nd rail pair; areaRow(1,'E') = row E of the 2nd component area
+export const railRow = (pair, pol) => pair * 12 + (pol === '+' ? 1 : 0);
+export const areaRow = (area, letter) => 2 + area * 12 + 'ABCDEFGHIJ'.indexOf(letter);
 
 // pixel layout
 export const X0 = 34, Y0 = 18;
@@ -28,7 +31,8 @@ const Y = [];
     Y.push(y);
   }
 }
-export const HEIGHT = Y[NROWS - 1] + 24;
+export const BOARD_H = Y[NROWS - 1] + 24;       // the board itself
+export const HEIGHT = BOARD_H + 150;            // viewBox: room below the board for overhanging modules (LCD)
 export const WIDTH = X0 * 2 + (COLS - 1) * PITCH + 4;
 
 export const holeX = (c) => X0 + (c - 1) * PITCH;

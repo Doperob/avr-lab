@@ -4,52 +4,51 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AVR Lab – ATmega1284P simulator</title>
+<link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="app">
   <header id="toolbar">
     <div class="brand">AVR&nbsp;Lab <small>ATmega1284P · 20&nbsp;MHz</small></div>
-    <select id="projectSel" title="Project (folder in the workspace)"></select>
-    <button id="newBtn" title="New project / copy an example">＋ New</button>
+    <button id="wsBtn" title="Workspace folder (your course repository)">📂 <span id="wsName">Open folder…</span></button>
     <span class="sep"></span>
-    <button id="runBtn" class="primary" title="Compile and run (Ctrl/Cmd+Enter)">▶ Build &amp; Run</button>
-    <button id="playBtn" title="Pause / continue (F5)" disabled>⏸ Pause</button>
+    <button id="buildBtn" title="Compile with make (like the script)">🔨 Build</button>
+    <button id="runBtn" class="primary" title="Run the selected program (Ctrl/Cmd+Enter)">▶ Run</button>
+    <select id="progSel" title="Which program to simulate"></select>
+    <span class="sep"></span>
+    <button id="playBtn" class="big" title="Pause / continue (Space)" disabled>⏸ Pause</button>
     <button id="stepBtn" title="Execute one instruction (F10)" disabled>⤓ Step</button>
     <button id="resetBtn" title="Reset the CPU" disabled>⟲ Reset</button>
-    <select id="speedSel" title="Simulation speed">
-      <option value="1">1× real time</option><option value="0.1">0.1×</option><option value="10">10×</option><option value="0">max</option>
-    </select>
+    <button id="stopBtn" title="Stop the simulation" disabled>■ Stop</button>
+    <select id="speedSel" title="Simulation speed"><option value="1">1× real time</option><option value="0.1">0.1×</option><option value="10">10×</option><option value="0">max</option></select>
     <span class="sep"></span>
     <span id="status" class="status">stopped</span>
     <span id="toolsStatus" class="status warn"></span>
   </header>
   <main id="main">
+    <aside id="sidebar"><div id="filetree"></div></aside>
+    <div class="splitter" id="split1"></div>
     <section id="left">
       <div id="filetabs"></div>
       <div id="editor"></div>
       <div id="bottom">
         <nav class="tabs small" id="bottomTabs">
-          <button data-t="build" class="on">Build</button><button data-t="msgs">Simulator <span class="badge" id="msgBadge"></span></button><button data-t="checks">Circuit checks <span class="badge" id="chkBadge"></span></button>
+          <button data-t="term" class="on">Terminal</button><button data-t="build">Build</button><button data-t="msgs">Simulator <span class="badge" id="msgBadge"></span></button><button data-t="checks">Circuit checks <span class="badge" id="chkBadge"></span></button>
         </nav>
-        <pre id="log-build" class="log"></pre>
+        <div id="log-term" class="log term"></div>
+        <pre id="log-build" class="log" hidden></pre>
         <div id="log-msgs" class="log" hidden></div>
         <div id="log-checks" class="log" hidden></div>
       </div>
     </section>
-    <div id="splitter"></div>
+    <div class="splitter" id="splitter"></div>
     <section id="right">
       <nav class="tabs" id="tabs">
-        <button data-t="board" class="on">Breadboard</button><button data-t="live">Live</button><button data-t="regs">Registers</button><button data-t="wave">Logic analyzer</button><button data-t="disasm">Disassembly</button><button data-t="mem">Memory</button><button data-t="help">Help</button>
+        <button data-t="board" class="on">Breadboard</button><button data-t="live">Live</button><button data-t="both" title="Breadboard and live outputs at the same time">Board + Live</button><button data-t="regs">Registers</button><button data-t="wave">Logic analyzer</button><button data-t="disasm">Disassembly</button><button data-t="mem">Memory</button><button data-t="help">Help</button>
       </nav>
       <div id="views">
-        <div class="view" id="v-board"></div>
-        <div class="view" id="v-live" hidden></div>
-        <div class="view" id="v-regs" hidden></div>
-        <div class="view" id="v-wave" hidden></div>
-        <div class="view" id="v-disasm" hidden></div>
-        <div class="view" id="v-mem" hidden></div>
-        <div class="view" id="v-help" hidden></div>
+        <div class="view" id="v-board"></div><div class="view" id="v-live" hidden></div><div class="view" id="v-regs" hidden></div><div class="view" id="v-wave" hidden></div><div class="view" id="v-disasm" hidden></div><div class="view" id="v-mem" hidden></div><div class="view" id="v-help" hidden></div>
       </div>
     </section>
   </main>

@@ -10,8 +10,8 @@ let fails = 0;
 const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
 
 class Host {
-  constructor(elf) {
-    this.p = spawn(HOST, [elf]);
+  constructor(elf, paused = false) {
+    this.p = spawn(HOST, paused ? [elf, '--paused'] : [elf]);
     this.edges = []; this.warns = []; this.lcd = null; this.batch = null; this.regs = null; this.end = null; this.buf = '';
     this.p.stdout.on('data', (d) => {
       this.buf += d; let i;
@@ -34,7 +34,7 @@ class Host {
 }
 
 async function prog(name) {
-  const r = await build(path.join(root, 'examples', name));
+  const r = await build(path.join(root, 'test', 'fixtures', name));
   if (!r.ok) { console.log(r.log); throw new Error('build failed: ' + name); }
   return r.elf;
 }
@@ -113,7 +113,7 @@ console.log('lcd timing checker flags a too-fast driver');
   // same as lcd_hello but without the nops -> must warn
   const fs = await import('node:fs'); const os = await import('node:os');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fast-'));
-  let src = fs.readFileSync(path.join(root, 'examples/lcd_hello/p.c'), 'utf8').replace(/#define NOP3\(\).*\n/, '#define NOP3()\n').replace(/#define NOP10\(\).*\n/, '#define NOP10()\n');
+  let src = fs.readFileSync(path.join(root, 'test/fixtures/lcd_hello/p.c'), 'utf8').replace(/#define NOP3\(\).*\n/, '#define NOP3()\n').replace(/#define NOP10\(\).*\n/, '#define NOP10()\n');
   fs.writeFileSync(path.join(dir, 'p.c'), src);
   const r = await build(dir); const h = new Host(r.elf); h.send('lcd B0 B1 B2 B3 B4 B5 B6 B7'); h.send('speed 0');
   await h.until(() => h.warns.some((w) => w.k === 'lcd-pw' || w.k === 'lcd-tas'), 6000);
@@ -125,7 +125,7 @@ console.log('debugger: line table, breakpoint, step');
   const elf = await prog('led_blink'); const lt = await lineTable(elf);
   ok(lt.length > 3, `line table rows: ${lt.length}`);
   const row = lt.find((r) => r.file.endsWith('p.c') && r.line === 9);
-  const h = new Host(elf);
+  const h = new Host(elf, true);          // start paused: deterministic
   if (row) { h.send('bp ' + row.addr.toString(16)); h.send('run'); }
   await h.until(() => h.batch && h.batch.st === 'paused', 4000);
   ok(row && h.batch && h.batch.st === 'paused' && h.batch.pc === row.addr, `stopped at breakpoint pc=0x${h.batch && h.batch.pc.toString(16)} (line 9 @0x${row && row.addr.toString(16)})`);

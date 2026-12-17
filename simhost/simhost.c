@@ -117,7 +117,7 @@ static struct {
 	int powered; uint64_t ready;
 	int e_hi; uint64_t t_rise, t_prev_rise, t_ctl;
 	int rs_l, rw_l;
-	int iface8, nib; uint8_t hi;
+	int iface8, ph, rph; uint8_t hi, rd_full;   /* ph: write nibble phase, rph: read nibble phase */      /* hi = pending write nibble, rd_full = byte being read out */
 	uint8_t dd[128], cg[64];
 	int addr, is_cg, inc, shift, disp_on, cur_on, blink, two_lines, font5x10, dshift;
 	uint64_t busy_until;
@@ -128,9 +128,10 @@ static struct {
 static void lcd_reset_state(void) {
 	memset(lcd.dd, 0x20, sizeof lcd.dd); memset(lcd.cg, 0, sizeof lcd.cg);
 	lcd.addr = 0; lcd.is_cg = 0; lcd.inc = 1; lcd.shift = 0; lcd.disp_on = 0; lcd.cur_on = 0; lcd.blink = 0;
-	lcd.two_lines = 0; lcd.font5x10 = 0; lcd.dshift = 0; lcd.iface8 = 1; lcd.nib = 0;
-	lcd.read_phase = 0; lcd.dirty = 1;
+	lcd.two_lines = 0; lcd.font5x10 = 0; lcd.dshift = 0; lcd.iface8 = 1; lcd.ph = 0; lcd.rph = 0;
+	lcd.dirty = 1;
 }
+static int lcd_dbg = 0;
 static int lcd_busy(void) { return avr->cycle < lcd.busy_until; }
 
 static void lcd_release_data(void) {
@@ -151,6 +152,7 @@ static void addr_step(int dir) {
 	}
 }
 static void lcd_exec(int rs, uint8_t v) {
+	if (lcd_dbg) fprintf(stderr, "[%8.3f ms] EXEC rs=%d 0x%02X\n", cyc_to_ns(avr->cycle) / 1e6, rs, v);
 	uint64_t us37 = ns_to_cyc(37000 + 4000), ms152 = ns_to_cyc(1520000);
 	if (lcd_busy()) { warn("lcd-busy", "LCD: %s 0x%02X written while busy flag set - ignored by real display (poll BF or wait)", rs ? "data" : "command", v); return; }
 	uint64_t dur = us37;
@@ -162,7 +164,7 @@ static void lcd_exec(int rs, uint8_t v) {
 	else if (v & 0x40) { lcd.is_cg = 1; lcd.addr = v & 0x3f; }
 	else if (v & 0x20) {
 		int dl = (v >> 4) & 1;
-		if (lcd.iface8 && !dl) { lcd.iface8 = 0; lcd.nib = 0; }
+		if (lcd.iface8 && !dl) { lcd.iface8 = 0; lcd.ph = 0; lcd.rph = 0; }
 		lcd.two_lines = (v >> 3) & 1; lcd.font5x10 = (v >> 2) & 1;
 	} else if (v & 0x10) {
 		int sc = (v >> 3) & 1, rl = (v >> 2) & 1;
@@ -174,16 +176,18 @@ static void lcd_exec(int rs, uint8_t v) {
 	lcd.busy_until = avr->cycle + dur; lcd.dirty = 1;
 }
 static void lcd_nibble_in(int rs, uint8_t nib) {
+	if (lcd_dbg) fprintf(stderr, "[%8.3f ms] W nib rs=%d 0x%X iface8=%d ph=%d busy=%d\n", cyc_to_ns(avr->cycle) / 1e6, rs, nib, lcd.iface8, lcd.ph, lcd_busy());
 	if (!lcd.powered) { warn("lcd-off", "LCD: access while VDC is low - display is not powered"); return; }
-	if (avr->cycle < lcd.ready) { warn("lcd-notready", "LCD: access %.1f ms after power-up, controller needs ~15 ms (ignored)",
-	                                    cyc_to_ns(avr->cycle - (lcd.ready - ns_to_cyc(15e6))) / 1e6); return; }
-	if (lcd.iface8) {
-		if (rs == 0 && (nib & 0x2) && !(nib & 0x1)) { lcd.iface8 = 0; lcd.nib = 0; lcd.busy_until = avr->cycle + ns_to_cyc(41000); }
-		else if (rs == 0 && nib == 0x3) { lcd.busy_until = avr->cycle + ns_to_cyc(41000); }
+	if (avr->cycle < lcd.ready) { warn("lcd-notready", "LCD: write during the display's power-up reset (BF = 1) - ignored"); return; }
+	if (lcd.iface8) {                       /* 8-bit interface: one E pulse = one instruction, D3..D0 not connected */
+		if (lcd_busy()) return;
+		lcd_exec(rs, (uint8_t)(nib << 4));
 		return;
 	}
-	if (lcd.nib == 0) { lcd.hi = nib; lcd.nib = 1; }
-	else { lcd.nib = 0; lcd_exec(rs, (lcd.hi << 4) | nib); }
+	/* 4-bit interface: first pulse = high nibble, second = low nibble. A read access discards a pending high nibble. */
+	if (lcd.ph == 0) lcd.hi = nib;
+	else lcd_exec(rs, (uint8_t)((lcd.hi << 4) | nib));
+	lcd.ph ^= 1;
 }
 static avr_cycle_count_t lcd_drive_cb(avr_t *a, avr_cycle_count_t when, void *param) {
 	if ((uint64_t)(uintptr_t)param != lcd.drive_gen || !lcd.e_hi || !lcd.rw_l) return 0;
@@ -198,6 +202,8 @@ static avr_cycle_count_t lcd_drive_cb(avr_t *a, avr_cycle_count_t when, void *pa
 static void lcd_edge(int idx, int l) {
 	if (!lcd.on) return;
 	uint64_t now = avr->cycle;
+	if (lcd_dbg) { static double t0 = -1, t1 = -1; if (t0 < 0) { t0 = getenv("LCD_T0") ? atof(getenv("LCD_T0")) : 0; t1 = getenv("LCD_T1") ? atof(getenv("LCD_T1")) : 0; }
+		double ms = cyc_to_ns(now) / 1e6; if (t1 > 0 && ms >= t0 && ms <= t1) fprintf(stderr, "  %9.3f us  pin%d=%d\n", ms * 1000, idx, l); }
 	if (idx == lcd.vdc || (lcd.vdc < 0 && 0)) {
 		if (l && !lcd.powered) { lcd.powered = 1; lcd.ready = now + ns_to_cyc(15e6); lcd_reset_state(); lcd.busy_until = lcd.ready; }
 		if (!l && lcd.powered) { lcd.powered = 0; lcd.dirty = 1; }
@@ -216,13 +222,10 @@ static void lcd_edge(int idx, int l) {
 		if (lcd.t_prev_rise && now - lcd.t_prev_rise < ns_to_cyc(1000))
 			warn("lcd-tcyc", "LCD timing: E cycle time %.0f ns (need >= 1000 ns)", cyc_to_ns(now - lcd.t_prev_rise));
 		lcd.t_prev_rise = now;
-		if (lcd.rw_l && lcd.powered && now >= lcd.ready) {   /* read access */
-			if (lcd.read_phase == 0 || lcd.iface8) {
-				uint8_t full = lcd.rs_l ? (lcd.is_cg ? lcd.cg[lcd.addr & 63] : lcd.dd[lcd.addr & 127])
-				                        : (uint8_t)((lcd_busy() ? 0x80 : 0) | (lcd.addr & 0x7f));
-				lcd.read_val = lcd.iface8 ? (full >> 4) : (full >> 4);
-				lcd.hi = full;
-			} else lcd.read_val = lcd.hi & 0x0f;
+		if (lcd.rw_l && lcd.powered) {   /* read access: BF is 1 during the internal reset after power-up */
+			uint8_t full = lcd.rs_l ? (lcd.is_cg ? lcd.cg[lcd.addr & 63] : lcd.dd[lcd.addr & 127])
+			                        : (uint8_t)((lcd_busy() ? 0x80 : 0) | (lcd.addr & 0x7f));
+			lcd.read_val = (lcd.iface8 || lcd.rph == 0) ? (full >> 4) : (full & 0x0f);
 			lcd.drive_gen++;
 			avr_cycle_timer_register(avr, ns_to_cyc(320), lcd_drive_cb, (void *)(uintptr_t)lcd.drive_gen);
 		}
@@ -231,12 +234,12 @@ static void lcd_edge(int idx, int l) {
 		lcd.e_hi = 0;
 		if (now - lcd.t_rise < ns_to_cyc(450))
 			warn("lcd-pw", "LCD timing: E high only %.0f ns (need >= 450 ns, e.g. 9 nops @ 20 MHz)", cyc_to_ns(now - lcd.t_rise));
+		if (lcd_dbg && !lcd.rw_l) fprintf(stderr, "  E-fall write: DDRB=%02X PORTB=%02X PINB=%02X lvl D4..D7=%d%d%d%d\n", reg_ddr(1), reg_port(1), avr->data[0x23], lvl[lcd.d[0]], lvl[lcd.d[1]], lvl[lcd.d[2]], lvl[lcd.d[3]]);
 		if (lcd.rw_l) {
 			lcd_release_data();
-			if (lcd.read_phase == 0 && !lcd.iface8) lcd.read_phase = 1;
-			else {
-				lcd.read_phase = 0;
-				if (lcd.rs_l && lcd.powered) { addr_step(lcd.inc ? 1 : -1); }
+			if (!lcd.iface8) {
+				if (lcd.rph == 1 && lcd.rs_l && lcd.powered) addr_step(lcd.inc ? 1 : -1);   /* data read completed */
+				lcd.rph ^= 1; lcd.ph = 0;
 			}
 		} else {
 			uint8_t nib = 0;
@@ -334,6 +337,9 @@ static int run_until(uint64_t target, long max_instr) {
 		bp_skip = 0;
 		int st = avr->state;
 		avr_run(avr);
+		/* simavr quits on "rjmp .-2 with interrupts off" (while(1);). On real hardware the peripherals keep running
+		 * (timers, PWM), so just keep executing the loop. A real sleep with interrupts off still halts. */
+		if (avr->state == cpu_Done && (avr->flash[avr->pc] | (avr->flash[avr->pc + 1] << 8)) == 0xCFFF) avr->state = cpu_Running;
 		if (avr->state == cpu_Done || avr->state == cpu_Crashed || avr->state == cpu_Stopped) { finished = 1; running = 0; return 0; }
 		if (st == cpu_Running && max_instr > 0 && ++ni >= max_instr) return 0;
 	}
@@ -439,7 +445,7 @@ static void handle(char *line) {
 /* -------------------------------------------------------------------- main */
 int main(int argc, char **argv) {
 	if (argc < 2) { fprintf(stderr, "usage: simhost firmware.elf [freq_hz] [--paused]\n"); return 2; }
-	signal(SIGPIPE, SIG_IGN);
+	signal(SIGPIPE, SIG_IGN); lcd_dbg = getenv("LCD_DEBUG") != NULL;
 	for (int i = 2; i < argc; i++) { if (!strcmp(argv[i], "--paused")) running = 0; else F = (uint32_t)atoi(argv[i]); }
 	avr_global_logger_set(logger);
 	elf_firmware_t f; memset(&f, 0, sizeof f);

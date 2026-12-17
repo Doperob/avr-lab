@@ -1,0 +1,231 @@
+{
+ "version": 1,
+ "name": "Basic setup (script 1.5)",
+ "description": "Chip, JTAG header, crystal with 2×33 pF, LED on PD0 (330 Ω).",
+ "parts": [
+  {
+   "id": "psu1",
+   "type": "psu",
+   "c": 8,
+   "g": 0,
+   "rot": 0,
+   "props": {}
+  },
+  {
+   "id": "mcu1",
+   "type": "mcu",
+   "c": 15,
+   "g": 11,
+   "rot": 0,
+   "props": {}
+  },
+  {
+   "id": "hdr1",
+   "type": "hdr",
+   "c": 24,
+   "g": 8,
+   "rot": 0,
+   "props": {}
+  },
+  {
+   "id": "xtal1",
+   "type": "xtal",
+   "c": 26,
+   "g": 16,
+   "rot": 0,
+   "props": {
+    "span": 1
+   }
+  },
+  {
+   "id": "cap1",
+   "type": "cap",
+   "c": 26,
+   "g": 18,
+   "rot": 1,
+   "props": {
+    "val": "33p",
+    "span": 1
+   }
+  },
+  {
+   "id": "cap2",
+   "type": "cap",
+   "c": 27,
+   "g": 18,
+   "rot": 1,
+   "props": {
+    "val": "33p",
+    "span": 1
+   }
+  },
+  {
+   "id": "res1",
+   "type": "res",
+   "c": 28,
+   "g": 18,
+   "rot": 1,
+   "props": {
+    "ohm": 330,
+    "span": 2
+   }
+  },
+  {
+   "id": "led1",
+   "type": "led",
+   "c": 28,
+   "g": 21,
+   "rot": 0,
+   "props": {
+    "color": "green",
+    "span": -1
+   }
+  }
+ ],
+ "wires": [
+  {
+   "id": "w1",
+   "a": {
+    "c": 3,
+    "g": 12
+   },
+   "b": {
+    "c": 3,
+    "g": 24
+   },
+   "color": "green"
+  },
+  {
+   "id": "w2",
+   "a": {
+    "c": 4,
+    "g": 13
+   },
+   "b": {
+    "c": 4,
+    "g": 25
+   },
+   "color": "yellow"
+  },
+  {
+   "id": "w3",
+   "a": {
+    "c": 3,
+    "g": 25
+   },
+   "b": {
+    "c": 3,
+    "g": 37
+   },
+   "color": "yellow"
+  },
+  {
+   "id": "w4",
+   "a": {
+    "c": 5,
+    "g": 24
+   },
+   "b": {
+    "c": 5,
+    "g": 36
+   },
+   "color": "green"
+  },
+  {
+   "id": "w5",
+   "a": {
+    "c": 24,
+    "g": 0
+   },
+   "b": {
+    "c": 24,
+    "g": 2
+   },
+   "color": "yellow"
+  },
+  {
+   "id": "w6",
+   "a": {
+    "c": 24,
+    "g": 6
+   },
+   "b": {
+    "c": 24,
+    "g": 7
+   },
+   "color": "orange"
+  },
+  {
+   "id": "w7",
+   "a": {
+    "c": 25,
+    "g": 1
+   },
+   "b": {
+    "c": 25,
+    "g": 7
+   },
+   "color": "brown"
+  },
+  {
+   "id": "w8",
+   "a": {
+    "c": 24,
+    "g": 18
+   },
+   "b": {
+    "c": 24,
+    "g": 19
+   },
+   "color": "orange"
+  },
+  {
+   "id": "w9",
+   "a": {
+    "c": 24,
+    "g": 23
+   },
+   "b": {
+    "c": 24,
+    "g": 25
+   },
+   "color": "yellow"
+  },
+  {
+   "id": "w10",
+   "a": {
+    "c": 25,
+    "g": 18
+   },
+   "b": {
+    "c": 25,
+    "g": 24
+   },
+   "color": "brown"
+  },
+  {
+   "id": "w11",
+   "a": {
+    "c": 26,
+    "g": 20
+   },
+   "b": {
+    "c": 27,
+    "g": 20
+   },
+   "color": "gray"
+  },
+  {
+   "id": "w12",
+   "a": {
+    "c": 27,
+    "g": 23
+   },
+   "b": {
+    "c": 27,
+    "g": 24
+   },
+   "color": "orange"
+  }
+ ]
+}

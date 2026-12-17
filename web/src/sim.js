@@ -16,7 +16,7 @@ export class Sim extends Emitter {
     this.status = { st: 'stopped', cyc: 0, pc: 0 }; this.freq = 20e6; this.bounce = false; this.speed = 1;
     this.lcdSent = ''; this.res = null; this.regs = null; this.lcd = null;
     this.motor = {}; this.pulse = new Map(); this.servo = { angle: 90, us: 1500, ok: false, rise: null };
-    this.pendingRun = false; this.timer = null; this.dirty = false;
+    this.pendingRun = false; this.timer = null; this.dirty = false; this.holdUntil = 0;
     bus.on('msg', (m) => this.onMsg(m));
     bus.on('close', () => { this.status = { ...this.status, st: 'stopped' }; this.emit('status', this.status); });
   }
@@ -27,6 +27,7 @@ export class Sim extends Emitter {
     switch (m.t) {
       case 'hello':
         this.freq = m.f; this.sentExt.fill(-9); this.lcdSent = ''; this.pins = allIn(); this.pulse.clear(); this.servo.rise = null;
+        this.regs = null; this.lcd = null; this.motor = {}; this.servo.ok = false; this.holdUntil = 0;
         this.send('bpclear'); for (const a of this.app.breakpointAddrs?.() || []) this.send('bp ' + a.toString(16));
         this.send(`speed ${this.speed}`); this.runEval(true);
         this.emit('hello', m);
@@ -43,7 +44,9 @@ export class Sim extends Emitter {
     }
   }
   onBatch(m) {
-    this.status = { st: m.st, cyc: m.cyc, pc: m.pc };
+    // after a pause/run click keep the optimistic state for a moment: batches already in flight still carry the old state
+    const st = (performance.now() < this.holdUntil && this.status.st !== 'stopped' && m.st !== 'done' && m.st !== 'crashed') ? this.status.st : m.st;
+    this.status = { st, cyc: m.cyc, pc: m.pc };
     let changed = false;
     for (let p = 0; p < 4; p++) {
       const ddr = m.ports[p * 3], port = m.ports[p * 3 + 1];
@@ -137,10 +140,10 @@ export class Sim extends Emitter {
       for (let i = 0; i < 32; i++) if (E[i] >= 0 && prev[i] >= 0 && E[i] !== prev[i]) parts.push(`${t} ${pinName(i).slice(1)} ${E[i]}`);
       prev = E;
     }
+    this.emit('encoder', id, dir);
     if (this.status.st === 'stopped') return;
     if (parts.length) this.send('seq ' + parts.join(' '));
     for (let i = 0; i < 32; i++) if (prev[i] >= 0) this.sentExt[i] = prev[i];
-    this.emit('encoder', id, dir);
   }
 
   // ------------------------------------------------------------ motor / light barrier (called each animation frame)
@@ -166,10 +169,17 @@ export class Sim extends Emitter {
 
   // ------------------------------------------------------------ run control
   canRun() { return !!this.res?.mcuPowered; }
-  run() { this.send('run'); }
-  pause() { this.send('pause'); }
-  step(n = 1) { this.send(`step ${n}`); }
+  localState(st) { this.status = { ...this.status, st }; this.holdUntil = performance.now() + 450; this.emit('status', this.status); }
+  isRunning() { return this.status.st === 'run' || this.status.st === 'sleep'; }
+  run() { this.localState('run'); this.send('run'); }
+  pause() { this.localState('paused'); this.send('pause'); }
+  toggle() { if (this.status.st === 'stopped' || this.status.st === 'done' || this.status.st === 'crashed') return; this.isRunning() ? this.pause() : this.run(); }
+  step(n = 1) { this.localState('paused'); this.send(`step ${n}`); }
   reset() { this.sentExt.fill(-9); this.servo.rise = null; this.send('reset'); this.runEval(true); }
   setSpeed(x) { this.speed = x; this.send(`speed ${x}`); }
   start() { this.pendingRun = true; this.bus.load(); }
+  stop() {                                              // stop the simulation process and forget everything about the old run
+    this.pendingRun = false; this.bus.stop(); this.pins = allIn(); this.regs = null; this.lcd = null; this.motor = {}; this.servo.ok = false; this.pulse.clear();
+    this.status = { st: 'stopped', cyc: 0, pc: 0 }; this.emit('status', this.status); this.emit('lcd', null);
+  }
 }

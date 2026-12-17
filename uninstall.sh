@@ -3,7 +3,7 @@
 #   ./uninstall.sh                 interactive (asks before every destructive step)
 #   ./uninstall.sh --dry-run       only print what would be done
 #   ./uninstall.sh --yes           no questions: removes generated files and what setup.sh recorded;
-#                                  keeps projects/ (your code) and the app folder itself
+#                                  keeps ~/.avrlab (your saved boards) and the app folder itself
 #   ./uninstall.sh --clean-workspace DIR   also delete circuit.json / p.map that AVR Lab wrote into DIR's projects
 set -uo pipefail
 cd "$(dirname "$0")"
@@ -28,10 +28,11 @@ for item in node_modules vendor simhost/simhost web/dist examples/*/p.elf exampl
   for f in $item; do [ -e "$f" ] && { [ $DRY = 1 ] || echo "   rm $f"; run "rm -rf '$f'"; }; done
 done
 
-say "3/5  Your projects (projects/ - contains code you edited and circuits you built)"
-if [ -d projects ]; then
-  askno "   Delete projects/ ? THIS REMOVES YOUR EDITED CODE" && run "rm -rf projects" || echo "   kept projects/"
+say "3/5  Your data (boards you saved, settings) - your course repo itself is never touched"
+if [ -d "$HOME/.avrlab" ]; then
+  askno "   Delete ~/.avrlab ? THIS REMOVES YOUR SAVED BOARDS" && run "rm -rf \"$HOME/.avrlab\"" || echo "   kept ~/.avrlab"
 else echo "   none"; fi
+if [ -d projects ]; then askno "   Delete the old projects/ folder of version 1 ?" && run "rm -rf projects" || echo "   kept projects/"; fi
 if [ -n "$WS" ]; then
   if [ -d "$WS" ]; then
     echo "   cleaning AVR Lab files in $WS"

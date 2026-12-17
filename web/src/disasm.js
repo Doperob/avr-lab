@@ -3,10 +3,11 @@ import { h, hex } from './util.js';
 
 export class Disasm {
   constructor(root, app) { this.root = root; this.app = app; this.lines = []; this.byAddr = new Map(); this.cur = null; this.box = h('div', { class: 'code' }); root.append(h('div', { class: 'rtool' }, h('span', { class: 'note', text: 'avr-objdump -d -S – click an instruction line to toggle a breakpoint' })), this.box); }
-  async load(project) {
+  reset() { this.byAddr.clear(); this.cur = null; this.box.textContent = 'Build or load a program to see the disassembly.'; }
+  async load(dir, elf) {
     this.lines = []; this.byAddr.clear();
     try {
-      const r = await fetch(`/api/project/${encodeURIComponent(project)}/disasm`); if (!r.ok) { this.box.textContent = 'Build the project to see the disassembly.'; return; }
+      const r = await fetch(`/api/disasm?dir=${encodeURIComponent(dir)}&elf=${encodeURIComponent(elf || 'p.elf')}`); if (!r.ok) { this.box.textContent = 'Build the project to see the disassembly.'; return; }
       const { text } = await r.json(); const rows = text.split('\n').slice(0, 30000), frag = document.createDocumentFragment();
       rows.forEach((t, i) => {
         const m = /^\s*([0-9a-f]+):\t/.exec(t), d = h('div', { class: 'ln' + (m ? ' addr' : '') + (/^[0-9a-f]{8} <.*>:$/.test(t) ? ' fn' : '') + (!m && t && !/^[0-9a-f]{8}/.test(t) && !/^\s*$/.test(t) && !/^Disassembly|file format/.test(t) ? ' src' : ''), text: t || ' ' });

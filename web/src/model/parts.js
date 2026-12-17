@@ -6,33 +6,42 @@ const two = (a, b) => (p) => [{ n: a, dx: 0, dy: 0 }, { n: b, dx: p.span, dy: 0 
 const row = (names, dy = 0) => names.map((n, i) => ({ n, dx: i, dy }));
 
 export const PARTS = {
-  psu: { label: 'USB 5 V power', group: 'Power', unique: true, props: {}, pins: () => [{ n: '+5V', dx: 0, dy: 0 }, { n: 'GND', dx: 0, dy: 1 }],
-    hint: 'Plug into the + and - holes of a rail pair' },
+  psu: { label: 'USB power + programmer adapter', group: 'Power', unique: true, props: {},
+    // the green adapter board of the script: feeds the upper two rail pairs (R0, R1); it covers columns 2-13
+    pins: () => [{ n: 'GND', dx: 0, dy: 0 }, { n: '+5V', dx: 0, dy: 1 }, { n: 'V1-', dx: 0, dy: 12 }, { n: 'V1+', dx: 0, dy: 13 }],
+    reserved: { c0: -6, c1: 5, g0: 0, g1: 13 },
+    hint: 'Power/programming adapter (script part 1). Feeds rail pairs 1 and 2; its 10-pin JTAG ribbon goes to the PC.' },
   mcu: { label: 'ATmega1284P', group: 'Chip', unique: true, props: {},
-    pins: () => DIP40.map((n, i) => { const k = i + 1; return k <= 20 ? { n, dx: k - 1, dy: 1, num: k } : { n, dx: 40 - k, dy: 0, num: k }; }),
-    hint: 'DIP-40, straddles the centre gap (anchor = pin 40 on row E)' },
-  led: { label: 'LED', group: 'Basic', props: { color: 'red', span: 2 }, pins: two('A', 'K'), hint: 'A = anode (long leg), K = cathode' },
+    // top row (pins 40..21) in row J of area 1, bottom row (pins 1..20) in row A of area 2 - the chip straddles rail pair 2 (script figure)
+    pins: () => DIP40.map((n, i) => { const k = i + 1; return k <= 20 ? { n, dx: k - 1, dy: 3, num: k } : { n, dx: 40 - k, dy: 0, num: k }; }),
+    hint: 'DIP-40; anchor = pin 40 (row J of area 1). The script plugs it into columns 15-34.' },
+  hdr: { label: 'JTAG header + RST wire', group: 'Chip', unique: true, props: {},
+    pins: () => [{ n: 'GND', dx: 0, dy: 0 }, { n: 'VCC', dx: 1, dy: 0 }, { n: 'TDI', dx: 4, dy: 0 }, { n: 'TDO', dx: 5, dy: 0 }, { n: 'TMS', dx: 6, dy: 0 }, { n: 'TCK', dx: 7, dy: 0 }, { n: 'RST', dx: -1, dy: 5 }],
+    hint: 'Pin header that connects the programmer ribbon cable to the chip (not simulated electrically)' },
+  led: { label: 'LED', group: 'Basic', props: { color: 'red', span: 2 }, pins: two('A', 'K'), hint: 'A = anode (+). A negative leg spacing mirrors the part.' },
   res: { label: 'Resistor', group: 'Basic', props: { ohm: 330, span: 3 }, pins: two('a', 'b') },
   cap: { label: 'Capacitor', group: 'Basic', props: { val: '10n', span: 1 }, pins: two('a', 'b') },
-  xtal: { label: 'Crystal', group: 'Basic', props: { mhz: 20, span: 1 }, pins: two('a', 'b') },
+  xtal: { label: 'Crystal 20 MHz', group: 'Basic', props: { mhz: 20, span: 1 }, pins: two('a', 'b') },
   btn: { label: 'Push button', group: 'Input', props: { latch: false },
-    pins: () => [{ n: 'L0', dx: 0, dy: 0 }, { n: 'R0', dx: 2, dy: 0 }, { n: 'L1', dx: 0, dy: 1 }, { n: 'R1', dx: 2, dy: 1 }],
-    hint: '4-leg tactile switch; place across the centre gap. Click = press, Shift+click = latch' },
-  sw: { label: 'Slide switch', group: 'Input', props: { closed: false, span: 2 }, pins: two('a', 'b') },
-  enc: { label: 'Rotary encoder', group: 'Input', props: {}, pins: () => [{ n: 'B', dx: 0, dy: 0 }, { n: 'C', dx: 2, dy: 0 }, { n: 'A', dx: 4, dy: 0 }],
-    hint: 'Mechanical quadrature encoder B-C-A. Rest position: both contacts open' },
-  trim: { label: 'Trimmer', group: 'Input', props: { ohm: 10000, pos: 0.5 }, pins: () => row(['a', 'w', 'b']), hint: 'Potentiometer a - wiper - b' },
+    pins: () => [{ n: 'L0', dx: 0, dy: 0 }, { n: 'R0', dx: 2, dy: 0 }, { n: 'L1', dx: 0, dy: 2 }, { n: 'R1', dx: 2, dy: 2 }],
+    hint: 'Tactile switch; legs in rows F and H. Click = press, Shift+click = latch.' },
+  sw: { label: 'Slide switch', group: 'Input', props: { closed: false, span: 2 }, pins: two('a', 'b'), hint: 'Click to toggle' },
+  enc: { label: 'Rotary encoder with push switch', group: 'Input', props: {},
+    pins: () => [{ n: 'B', dx: 0, dy: 0 }, { n: 'C', dx: 1, dy: 0 }, { n: 'A', dx: 2, dy: 0 }, { n: 'SW1', dx: 0, dy: 4 }, { n: 'SW2', dx: 2, dy: 4 }],
+    hint: 'Turn: drag on the knob, mouse wheel or the arrow buttons. Click the knob = push switch (SW1-SW2).' },
+  trim: { label: 'Trimmer (potentiometer)', group: 'Input', props: { ohm: 10000, pos: 0.5 },
+    pins: () => [{ n: 'w', dx: 0, dy: 0 }, { n: 'a', dx: -1, dy: 2 }, { n: 'b', dx: 1, dy: 2 }], hint: 'Wiper on top, ends below. Drag or use the mouse wheel to turn.' },
   lcd: { label: 'LCD 16x2 (EA W162B)', group: 'Output', unique: true, props: {},
     pins: () => row(['GND', 'VDC', 'VEE', 'RS', 'RW', 'E', 'nc7', 'nc8', 'nc9', 'nc10', 'D4', 'D5', 'D6', 'D7', 'VLED', 'GND16']),
-    hint: '16 pins in one row; D0-D3 not connected (4-bit mode)' },
-  servo: { label: 'Servo', group: 'Output', props: {}, pins: () => row(['GND', 'V+', 'SIG']) },
-  motor: { label: 'DC motor', group: 'Output', props: { span: 2 }, pins: two('a', 'b') },
-  l293d: { label: 'L293D H-bridge', group: 'Chip', props: {},
+    hint: 'Module with 16 pins in one row; D0-D3 are not connected (4-bit mode). Only one LCD is supported.' },
+  servo: { label: 'Servo', group: 'Output', unique: true, props: {}, pins: () => row(['GND', 'V+', 'SIG']), hint: 'Connector pins GND, V+, signal. Only one servo is supported.' },
+  motor: { label: 'DC motor + slotted disc', group: 'Output', unique: true, props: { span: 3 }, pins: two('a', 'b'), hint: 'Only one motor is supported.' },
+  l293d: { label: 'L293D H-bridge', group: 'Chip', unique: true, props: {},
     pins: () => {
       const n = ['EN12', 'IN1', 'OUT1', 'GND4', 'GND5', 'OUT2', 'IN2', 'VCC2', 'EN34', 'IN3', 'OUT3', 'GND12', 'GND13', 'OUT4', 'IN4', 'VCC1'];
       return n.map((name, i) => { const k = i + 1; return k <= 8 ? { n: name, dx: k - 1, dy: 1, num: k } : { n: name, dx: 16 - k, dy: 0, num: k }; });
-    }, hint: 'DIP-16 across the gap (anchor = pin 16 on row E)' },
-  lbar: { label: 'Light barrier', group: 'Input', props: { slots: 20 }, pins: () => row(['VCC', 'GND', 'OUT']), hint: 'Reads the slotted disc on the DC motor' },
+    }, hint: 'DIP-16 across the centre gap (anchor = pin 16, upper row)' },
+  lbar: { label: 'Light barrier', group: 'Input', unique: true, props: { slots: 20 }, pins: () => row(['VCC', 'GND', 'OUT']), hint: 'Reads the slotted disc on the DC motor' },
 };
 
 export const LED_COLORS = { red: { vf: 1.9, rgb: '#ff3b30' }, yellow: { vf: 2.0, rgb: '#ffd60a' }, green: { vf: 2.1, rgb: '#30d158' }, blue: { vf: 3.0, rgb: '#0a84ff' }, white: { vf: 3.1, rgb: '#f2f2f7' } };

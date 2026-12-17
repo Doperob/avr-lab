@@ -6,19 +6,30 @@ import { pinIndex, isIO, pinName } from './mcu.js';
 export const VCC = 5;
 export const TH_HI = 3.0, TH_LO = 1.5;
 
+export function reservedHoles(part) {
+  const r = PARTS[part.type]?.reserved; if (!r) return [];
+  const out = []; for (let c = part.c + r.c0; c <= part.c + r.c1; c++) for (let g = part.g + r.g0; g <= part.g + r.g1; g++) out.push([c, g]);
+  return out;
+}
 export function placementProblem(circuit, part, ignoreId) {
+  const def = PARTS[part.type];
+  if (def.unique && circuit.parts.some((p) => p.type === part.type && p.id !== ignoreId)) return `only one ${def.label} is supported`;
   const holes = partPinHoles(part);
   for (const h of holes) if (!validHole(h.c, h.g)) return 'outside the board';
-  const occ = new Map();
-  for (const p of circuit.parts) if (p.id !== ignoreId) for (const h of partPinHoles(p)) occ.set(holeKey(h.c, h.g), p);
-  for (const h of holes) if (occ.has(holeKey(h.c, h.g))) return 'hole already occupied by ' + occ.get(holeKey(h.c, h.g)).type;
-  // two legs of one part must not end in the same electrical strip unless the part is a switch/wire like
-  if (['led', 'res', 'cap', 'xtal', 'motor'].includes(part.type)) {
-    const n = new Set(); for (const h of holes) { const k = nodeOf(h.c, h.g); if (n.has(k)) return 'both legs in the same strip (short)'; n.add(k); }
+  const occ = new Map(), blocked = new Map();
+  for (const p of circuit.parts) if (p.id !== ignoreId) {
+    for (const h of partPinHoles(p)) occ.set(holeKey(h.c, h.g), p);
+    for (const [c, g] of reservedHoles(p)) blocked.set(holeKey(c, g), p);
   }
   for (const h of holes) {
-    const r = ROWS[h.g];
-    if (['mcu', 'l293d', 'btn'].includes(part.type) && false) return '';
+    const k = holeKey(h.c, h.g);
+    if (occ.has(k)) return 'hole already occupied by ' + occ.get(k).type;
+    if (blocked.has(k) && part.type !== 'psu') return 'covered by the ' + PARTS[blocked.get(k).type].label;
+  }
+  if (part.type !== 'psu') { /* nothing else can sit under the adapter */ }
+  for (const [c, g] of reservedHoles(part)) { const o = occ.get(holeKey(c, g)); if (o) return `would cover ${o.type}`; }
+  if (['led', 'res', 'cap', 'xtal', 'motor'].includes(part.type)) {
+    const n = new Set(); for (const h of holes) { const k = nodeOf(h.c, h.g); if (n.has(k)) return 'both legs in the same strip (short)'; n.add(k); }
   }
   return null;
 }
@@ -38,9 +49,11 @@ export function buildNetlist(circuit, ui = {}) {
     uf.union(P(b, 'L0'), P(b, 'L1')); uf.union(P(b, 'R0'), P(b, 'R1'));
     if (ui.buttons?.[b.id] || b.props?.pressedLatched) uf.union(P(b, 'L0'), P(b, 'R0'));
   }
+  for (const a of byType.psu || []) { uf.union(P(a, '+5V'), P(a, 'V1+')); uf.union(P(a, 'GND'), P(a, 'V1-')); }   // adapter feeds rail pairs 1 and 2
   for (const s of byType.sw || []) if (s.props?.closed) uf.union(P(s, 'a'), P(s, 'b'));
   for (const e of byType.enc || []) {
     const ph = ui.enc?.[e.id] || 0;
+    if (ui.buttons?.[e.id] || e.props?.pressedLatched) uf.union(P(e, 'SW1'), P(e, 'SW2'));   // push switch
     if (ph === 1 || ph === 2) uf.union(P(e, 'A'), P(e, 'C'));
     if (ph === 2 || ph === 3) uf.union(P(e, 'B'), P(e, 'C'));
   }
@@ -148,8 +161,17 @@ export function evaluate(circuit, ctx) {
   if (!psu) warnings.push({ k: 'nopsu', sev: 'error', msg: 'No power source: place the "USB 5 V power" part on a rail pair.' });
 
   const pwmPins = [];
-  for (let i = 0; i < 32; i++) { const p = pinsIn[i]; if (p && p.mode === 'out' && p.duty != null && p.duty > 0.03 && p.duty < 0.97) pwmPins.push(i); }
-  const combos = pwmPins.length <= 3 ? 1 << pwmPins.length : 1;
+  // Pins on the LCD / servo / header nets cannot influence LEDs or the motor: never treat them as PWM (an LCD that is being written
+  // makes its pins look PWM-like and would otherwise disable the PWM averaging of the pins that matter).
+  const skipNets = new Set();
+  for (const l of byType.lcd || []) for (const n of ['RS', 'RW', 'E', 'VDC', 'D4', 'D5', 'D6', 'D7']) skipNets.add(root(l, n));
+  for (const sv of byType.servo || []) skipNets.add(root(sv, 'SIG'));
+  for (let i = 0; i < 32 && pwmPins.length < 4; i++) {
+    const p = pinsIn[i]; if (!p || p.mode !== 'out' || p.duty == null || !(p.duty > 0.03 && p.duty < 0.97)) continue;
+    if (mcu && skipNets.has(root(mcu, pinName(i)))) continue;
+    pwmPins.push(i);
+  }
+  const combos = 1 << pwmPins.length;
   let base = null;
   const accLed = new Map(), accMotor = new Map();
   const runState = (levels) => {
@@ -214,7 +236,7 @@ export function evaluate(circuit, ctx) {
       if (!out.mcuPowered) { out.mcuIn[i] = -1; continue; }
       if (base.floating(r)) {
         out.mcuIn[i] = -1;
-        if ((members.get(r) || 0) > 0 && !st.pullup) warnings.push({ k: 'float' + i, sev: 'info', msg: `${pinName(i)} is an input with nothing driving it (floating) - add a pull-up resistor or enable the internal pull-up.` });
+        if ((members.get(r) || 0) > 0 && !st.pullup && !(byType.lbar || []).some((l) => root(l, 'OUT') === r)) warnings.push({ k: 'float' + i, sev: 'info', msg: `${pinName(i)} is an input with nothing driving it (floating) - add a pull-up resistor or enable the internal pull-up.` });
       } else {
         const v = base.volt(r), prev = ctx.prev?.[i] ?? 0;
         out.mcuIn[i] = v >= TH_HI ? 1 : v <= TH_LO ? 0 : prev;

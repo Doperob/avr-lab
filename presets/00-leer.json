@@ -1,0 +1,65 @@
+{
+ "version": 1,
+ "name": "Empty board with adapter",
+ "description": "Only the power/programming adapter and the four jumper wires that supply all rail pairs (script page 10).",
+ "parts": [
+  {
+   "id": "psu1",
+   "type": "psu",
+   "c": 8,
+   "g": 0,
+   "rot": 0,
+   "props": {}
+  }
+ ],
+ "wires": [
+  {
+   "id": "w1",
+   "a": {
+    "c": 3,
+    "g": 12
+   },
+   "b": {
+    "c": 3,
+    "g": 24
+   },
+   "color": "green"
+  },
+  {
+   "id": "w2",
+   "a": {
+    "c": 4,
+    "g": 13
+   },
+   "b": {
+    "c": 4,
+    "g": 25
+   },
+   "color": "yellow"
+  },
+  {
+   "id": "w3",
+   "a": {
+    "c": 3,
+    "g": 25
+   },
+   "b": {
+    "c": 3,
+    "g": 37
+   },
+   "color": "yellow"
+  },
+  {
+   "id": "w4",
+   "a": {
+    "c": 5,
+    "g": 24
+   },
+   "b": {
+    "c": 5,
+    "g": 36
+   },
+   "color": "green"
+  }
+ ]
+}

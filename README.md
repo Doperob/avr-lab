@@ -15,18 +15,23 @@ Everything runs **locally** (server binds to 127.0.0.1 only).
 
 Needs: Homebrew (macOS) or apt (Linux), Node.js ≥ 18, git. Windows: use WSL2.
 
-### Use your own course code
+### Use your course repo
 
-```bash
-./start.sh --workspace ~/path/to/Code_avr      # every sub-folder with a p.c / makefile is a project
-```
+Start the app and choose your repository folder with the 📂 button (or `./start.sh --workspace ~/path/to/2026-27-avr`).
+Nothing is copied or written into the repo: the file tree works directly on your files; boards and settings live in `~/.avrlab`.
 
-Your `makefile` (including `../avr_makefile`) is used as-is when present (`make` is run in the project folder and
-`p.elf` is simulated). Without a makefile the course flags are used:
-`avr-gcc -mmcu=atmega1284p -DF_CPU=20000000UL -gdwarf-2 -Os -funsigned-char -funsigned-bitfields -fshort-enums -Wall -Wstrict-prototypes -std=gnu11`
-(all `*.c` files in the folder, plus any `lib*.a` such as `liblcdprintf.a`). Circuits are saved per project in `circuit.json`.
+* Click a folder → its code opens; the folder becomes the project and the board of the script that belongs to it is loaded (01–03 basic setup, 04–06 + button, 07–10 + encoder, 11 + servo, 12–14 + LCD, 15 + motor).
+* **▶ Run** runs `make` with your own makefile (`avr_makefile` included) and simulates `p.elf`. The selector next to it can run the lecturer's `s.elf` or any other `.elf` directly.
+* The **terminal** is a real shell in the project folder (`make`, `make show`, `make clean`).
+* Without a makefile the course flags are used: `avr-gcc -mmcu=atmega1284p -DF_CPU=20000000UL -gdwarf-2 -Os -funsigned-char -funsigned-bitfields -fshort-enums -Wall -Wstrict-prototypes -std=gnu11` (all `*.c` + `lib*.a`).
 
-Without `--workspace` the folder `projects/` is used and seeded with small demo programs (not exercise solutions).
+## Using it
+
+1. Pause with the big **⏸ Pause** button or `Space`; step with `F10`.
+2. **Breadboard**: Interact mode (click the button, drag/scroll the encoder, drag the trimmer, hover holes for nets and voltages) and Edit mode (parts, freely routed wires, `Esc` = done). Boards of the script + **Save board…** for your own.
+3. **Live**, or **Board + Live** to see both at once: LCD, servo, motor (disc turns), pin states.
+4. **Registers**, **Logic analyzer**, **Disassembly**, **Memory**, **breakpoints** (click the gutter).
+5. Bottom: **Terminal**, **Build** log, **Simulator** messages (LCD timing violations, ...), **Circuit checks** (supply, crystal, LED without resistor, shorts ...).
 
 ## Uninstall
 
@@ -37,9 +42,8 @@ Without `--workspace` the folder `projects/` is used and seeded with small demo 
 
 Removes node_modules, the simavr build (`vendor/`), the simulation host binary and the UI bundle. `setup.sh` records every
 system package *it* installed in `.setup-manifest`; only those are removed (Homebrew/apt), in reverse order, and tools you
-already had are never touched. Node.js/git are only removed if you answer yes explicitly. Your `projects/` folder (edited code,
-circuits) is kept unless you say otherwise. With `--clean-workspace DIR` the `circuit.json`/`p.map` files AVR Lab wrote into your
-course repo are deleted too. `./uninstall.sh --yes` runs without questions but still keeps `projects/` and the app folder.
+already had are never touched. Node.js/git are only removed if you answer yes explicitly. Your saved boards in `~/.avrlab` are kept unless you say otherwise; your course repo is never touched. With `--clean-workspace DIR` the `circuit.json`/`p.map` files AVR Lab wrote into your
+course repo are deleted too. `./uninstall.sh --yes` runs without questions but still keeps `~/.avrlab` and the app folder.
 
 ## Using it
 
@@ -69,8 +73,9 @@ course repo are deleted too. `./uninstall.sh --yes` runs without questions but s
 ## Tests
 
 ```bash
-npm test          # host (compile + run every example, check timing/LCD/servo/interrupts) + circuit model
+npm test          # host (timing/LCD/servo/interrupts on test programs) + circuit model (all boards of the script)
 npm run test:ui   # whole UI bundle in jsdom against the live server and simulator
+AVR_REPO=~/2026-27-avr node test/repo.run.mjs   # runs every lecturer s.elf of your repo through the whole app
 ```
 
 ## Limits (be aware)

@@ -1,42 +1,37 @@
 export const HELP = `
 <h2>Quick start</h2>
 <ol>
-<li>Pick a project (a folder with <code>p.c</code> or a <code>makefile</code>). Your own course code works unchanged - set <code>--workspace ~/path/to/your/repo</code> when starting the server.</li>
-<li>Press <kbd>Ctrl/Cmd</kbd>+<kbd>Enter</kbd> (<b>Build &amp; Run</b>). The code is compiled with <code>avr-gcc -mmcu=atmega1284p</code> using the course flags and runs on a cycle-accurate AVR core at 20&nbsp;MHz.</li>
-<li>Interact with the <b>Breadboard</b>: click the button, click the left/right half of the encoder (or use the mouse wheel). <kbd>Shift</kbd>+click latches the button.</li>
-<li>The <b>Live</b> tab shows the LCD, servo, motor and the state of every port pin.</li>
+<li><b>Open your workspace</b> (📂 top left): the folder that contains your course folders (<code>01_led</code>, <code>02_datentypen</code>, …, <code>avr_makefile</code>). Nothing is copied: the files stay in your repo.</li>
+<li><b>Click a folder</b> in the file tree: its code (<code>p.c</code>) opens in the editor and the folder becomes the project. The matching board of the script is chosen automatically (folder 01–03 basic setup, 04–06 + button, 07–10 + encoder, 11 + servo, 12–14 + LCD, 15 + motor).</li>
+<li><b>▶ Run</b> (Ctrl/Cmd+Enter) builds with your own <code>makefile</code> (exactly like <code>make</code> in the script) and simulates <code>p.elf</code>. The selector next to it can also run <code>s.elf</code> (the lecturer's solution that <code>make programlsg</code> would flash) or any other .elf, without building.</li>
+<li><b>⏸ Pause / ▶ Continue</b> is the big button in the toolbar (shortcut: <kbd>Space</kbd>). ⤓ Step runs one instruction, ⟲ resets, ■ stops.</li>
+<li>The <b>Terminal</b> (bottom) is a real shell in the project folder: run <code>make</code>, <code>make show</code>, <code>make clean</code> yourself. <code>make program</code> needs the real programmer.</li>
 </ol>
-<h2>Building your own circuit</h2>
-<p>Switch the breadboard to <b>Edit</b>. Choose a part, hover the board and click to place it (<kbd>R</kbd> rotates). Choose <b>Wire</b> and click two holes. Select a part to change its value; <kbd>Del</kbd> removes it, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes. Hover any hole in either mode to see the net, the connected pins and the voltage.</p>
-<p>The board follows the course kit: 60 columns; rows A-E and F-J are connected per column; every rail row is connected over the full length; the DIP chip straddles the centre gap. The <b>Course board</b> preset is the full schematic from the script (chapter 4.1) incl. 10k/10n RC filters, the 20&nbsp;MHz crystal, the LCD contrast divider and the servo.</p>
+<h2>The breadboard</h2>
+<p>Same board as in the script: 60 columns, four rail pairs (blue − row on top, red + row below) and three component areas A–E / F–J. The green <b>USB power + programmer adapter</b> at the top left stands for the big adapter board of the script: it feeds rail pairs 1 and 2, the four jumper wires carry the supply on to pairs 3 and 4, and its JTAG ribbon leads to the pin header. (Programming itself is not simulated.) The chip sits across rail pair 2, columns 15–34, like in the figures.</p>
+<ul>
+<li><b>Interact</b> mode: click/hold the button (Shift+click latches it); turn the encoder by dragging the knob, with the mouse wheel or the ⟲ ⟳ buttons; click the knob = push switch; turn the trimmer by dragging or with the wheel; hover any hole to see its net and voltage.</li>
+<li><b>Edit board</b> mode: place parts, draw wires (click two holes), drag parts, rotate with <kbd>R</kbd>, delete with <kbd>Del</kbd>, undo with <kbd>Ctrl/Cmd</kbd>+<kbd>Z</kbd>. <kbd>Esc</kbd> or the Done button leaves edit mode.</li>
+<li><b>Wires</b> can be routed freely: select a wire and drag the blue end handles to re-plug it, drag the small dots to add bends, double-click a bend to remove it, or use the Straight / Elbow buttons.</li>
+<li><b>Boards menu</b>: the boards of the script (basic setup → + button → + encoder → + servo → + LCD → + motor) and <b>My boards</b>. <i>Save board…</i> stores your current board under a name (in <code>~/.avrlab/boards</code>, never in your repo). The board of each folder is remembered separately.</li>
+<li>Only one LCD, servo, motor, light barrier and L293D are supported (the editor refuses a second one).</li>
+</ul>
+<h2>Views</h2>
+<ul>
+<li><b>Board + Live</b> shows the breadboard and the live outputs (LCD, servo, motor, pin states) at the same time. The LCD and the servo/motor are also drawn directly on the breadboard.</li>
+<li><b>Registers</b>: all I/O registers with bit names, decoded prescaler/mode, SREG, R0–R31. <b>Logic analyzer</b>: cycle-exact pin edges, click twice to measure. <b>Disassembly</b> (like <code>make show</code>) with breakpoints. <b>Memory</b>: SRAM.</li>
+<li>Breakpoints: click the gutter next to a line. The current line is highlighted when paused.</li>
+</ul>
 <h2>What is simulated</h2>
 <table>
 <tr><th>Feature</th><th>Detail</th></tr>
-<tr><td>CPU + peripherals</td><td>simavr: ATmega1284P core, GPIO, INT0-2, pin change, Timer0-3 (normal, CTC, fast PWM), UART, SPI, TWI, ADC, EEPROM, watchdog, sleep</td></tr>
-<tr><td>Timing</td><td>cycle accurate (50 ns per cycle), <code>_delay_ms()</code>, <code>nop</code> timing, real-time throttling (1×) or faster</td></tr>
-<tr><td>HD44780 LCD</td><td>4-bit interface, busy flag, CGRAM, cursor, shift; checks <b>tAS ≥ 140 ns, PWeh ≥ 450 ns, Tcycle ≥ 1 µs</b>, 15 ms power-up after VDC, "written while busy"</td></tr>
-<tr><td>Electronics</td><td>DC solver: pull-ups/downs, resistor dividers, LED currents (burn-out &gt; 35 mA), LED brightness from PWM duty, LCD contrast from the VEE divider, 40 mA pin limit, short circuit detection</td></tr>
-<tr><td>Contact bounce</td><td>optional; modelled with the <i>RC filter on the board</i> (R·C from the circuit) so you can see when debouncing in hardware works</td></tr>
-<tr><td>Servo</td><td>pulse width measured on the signal pin (1 ms = 0°, 2 ms = 180°)</td></tr>
-<tr><td>Motor</td><td>L293D H-bridge + DC motor + light barrier (tachometer pulses)</td></tr>
-</table>
-<h2>Debugging</h2>
-<ul>
-<li><b>Breakpoints</b>: click the gutter next to a line (or a line in Disassembly). <b>Step</b> executes one instruction; the current source line is highlighted.</li>
-<li><b>Registers</b>: all I/O registers with bit names; changed registers flash. Decoded hints for TCCRnB (prescaler, WGM mode), EICRA (edge selection).</li>
-<li><b>Logic analyzer</b>: cycle-exact pin edges, click twice to measure time and frequency.</li>
-<li><b>Memory</b>: SRAM hex view. <b>Disassembly</b>: same as <code>make show</code>.</li>
-</ul>
-<h2>Pins used in the course</h2>
-<table>
-<tr><th>Pin</th><th>Function</th></tr>
-<tr><td>PD0</td><td>LED (active low: Vcc - 330 Ω - LED - PD0)</td></tr>
-<tr><td>PD1 / PD2 (INT0) / PD3 (INT1)</td><td>rotary encoder B / A, push button (10 kΩ pull-up, 10 kΩ series, 10 nF / 100 nF to GND)</td></tr>
-<tr><td>PB0-PB2</td><td>LCD RS, RW, E</td></tr>
-<tr><td>PB3</td><td>LCD VDC (supply of the display - switched by the program)</td></tr>
-<tr><td>PB4-PB7</td><td>LCD D4-D7</td></tr>
-<tr><td>PD5 (OC1A)</td><td>servo signal / PWM</td></tr>
+<tr><td>CPU + peripherals</td><td>simavr: ATmega1284P core, GPIO, INT0-2, pin change, Timer0-3 (normal, CTC, fast PWM), UART, SPI, TWI, ADC, EEPROM, sleep</td></tr>
+<tr><td>Timing</td><td>cycle accurate (50 ns per cycle), real-time throttling (1×) or faster; endless loops keep the peripherals running like on the chip</td></tr>
+<tr><td>HD44780 LCD</td><td>4-bit interface, busy flag (also during the power-up reset), CGRAM, cursor; checks tAS ≥ 140 ns, E pulse ≥ 450 ns, cycle ≥ 1 µs, writes while busy, access before the 15 ms power-up</td></tr>
+<tr><td>Electronics</td><td>DC solver: pull-ups, dividers, LED currents (burn-out &gt; 35 mA), LED brightness from PWM duty, LCD contrast from the VEE divider, 40 mA pin limit, short circuits</td></tr>
+<tr><td>Contact bounce</td><td>optional; filtered by the RC network of <i>your</i> board (R·C is computed from the circuit)</td></tr>
+<tr><td>Servo / motor</td><td>servo angle from the measured pulse width (1 ms = 0°, 2 ms = 180°); L293D + DC motor + slotted disc + light barrier (tachometer pulses on ICP1)</td></tr>
 </table>
 <h2>Limits</h2>
-<p>Analog behaviour is a DC approximation (no transient simulation except the bounce/RC model). Timer phase-correct PWM modes depend on simavr's implementation. Fuses, bootloader, JTAG and the programmer are not simulated. If your program stops with "CPU stopped", it entered sleep or an endless loop with interrupts disabled.</p>
+<p>Analog behaviour is a DC approximation. The motor board is my own layout (the motor pages are not in the script PDF); its pins follow <code>15_Motor/p.c</code>: PD7 = Timer2 PWM enable, PC0/PC1 = direction, PD6 = ICP1. The LCD controller's 4-bit nibble handling is modelled after the behaviour that the lecturer's library relies on. A real <code>sleep</code> with interrupts disabled halts the simulation.</p>
 `;

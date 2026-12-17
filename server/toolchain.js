@@ -77,8 +77,7 @@ export async function build(dir) {
   log.push(text);
   const diagnostics = parseDiagnostics(text, dir);
   const elf = findElf(dir);
-  const fresh = elf && fs.statSync(elf).mtimeMs >= startMs;
-  const ok = res.code === 0 && !!elf && fresh;
+  const ok = res.code === 0 && !!elf;          // `make` may legitimately say "nothing to be done"
   let size = null;
   if (ok) {
     const s = await run('avr-size', ['-C', `--mcu=${MCU}`, elf]);
