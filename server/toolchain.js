@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 
 export const MCU = 'atmega1284p';
 export const F_CPU = 20000000;
@@ -54,11 +55,46 @@ function findElf(dir) {
   return elfs[0] || null;
 }
 
+// Makefiles checked out on Windows often have CRLF line endings, which GNU make on Linux cannot parse. Instead of failing,
+// build from a temporary copy with LF endings and copy the results back.
+const TEXT = /\.(c|h|s|S|mk|txt)$|^(makefile|Makefile|GNUmakefile|avr_makefile)$/;
+function includesOf(file) { try { return [...fs.readFileSync(file, 'utf8').matchAll(/^[ \t]*-?include[ \t]+(\S+)/gm)].map((m) => m[1]); } catch { return []; } }
+function hasCR(file) { try { return fs.readFileSync(file, 'utf8').includes('\r'); } catch { return false; } }
+export function needsLfCopy(dir, mk) {
+  const mkf = path.join(dir, mk); if (hasCR(mkf)) return true;
+  return includesOf(mkf).some((i) => !i.includes('$') && hasCR(path.resolve(dir, i)));
+}
+async function buildLfCopy(dir, mk) {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'avrlab-lf-')), proj = path.join(tmpRoot, 'work', path.basename(dir));
+  fs.mkdirSync(proj, { recursive: true });
+  const put = (src, dst) => {                                   // keep the modification times so that make still sees what is out of date
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    if (TEXT.test(path.basename(src))) fs.writeFileSync(dst, fs.readFileSync(src, 'utf8').replace(/\r\n/g, '\n')); else fs.copyFileSync(src, dst);
+    const st = fs.statSync(src); fs.utimesSync(dst, st.atimeMs / 1000, st.mtimeMs / 1000);
+  };
+  // build outputs are not copied: every build in the temporary copy starts clean, so nothing can look "up to date" by mistake
+  for (const f of fs.readdirSync(dir)) { const s = path.join(dir, f); if (fs.statSync(s).isFile() && !/\.(elf|o|d|lst|map|hex)$/.test(f)) put(s, path.join(proj, f)); }
+  const queue = includesOf(path.join(dir, mk)).filter((i) => !i.includes('$'));
+  for (const inc of queue) {                                  // e.g. ../avr_makefile (one level of nested includes is followed too)
+    const src = path.resolve(dir, inc), dst = path.resolve(proj, inc); if (!fs.existsSync(src) || !dst.startsWith(tmpRoot)) continue;
+    put(src, dst); for (const n of includesOf(src)) { if (n.includes('$')) continue; const s2 = path.resolve(path.dirname(src), n), d2 = path.resolve(path.dirname(dst), n); if (fs.existsSync(s2) && d2.startsWith(tmpRoot)) put(s2, d2); }
+  }
+  const res = await run('make', [], { cwd: proj });
+  const text = res.out + res.err, diagnostics = parseDiagnostics(text, proj);
+  let elf = null;
+  if (res.code === 0) for (const f of fs.readdirSync(proj)) if (/\.(elf|lst|map)$/.test(f)) { fs.copyFileSync(path.join(proj, f), path.join(dir, f)); if (f === 'p.elf' || (!elf && f.endsWith('.elf'))) elf = path.join(dir, f); }
+  fs.rmSync(tmpRoot, { recursive: true, force: true });
+  const note = 'Note: the makefile has Windows line endings (CRLF). Built from a temporary converted copy; to fix it permanently run `git config core.autocrlf input` and check the repository out again (or use `dos2unix makefile ../avr_makefile`).';
+  let size = null; if (elf) { const s = await run('avr-size', ['-C', `--mcu=${MCU}`, elf]); if (s.code === 0) size = s.out; }
+  return { ok: res.code === 0 && !!elf, elf, log: [note, '$ make (in converted copy)', text, size || ''].join('\n'), diagnostics, size, converted: true };
+}
+
 export async function build(dir) {
   const log = [];
   const hasMake = ['makefile', 'Makefile', 'GNUmakefile'].some((f) => fs.existsSync(path.join(dir, f)));
   const startMs = Date.now() - 1000;
   let res;
+  if (hasMake && needsLfCopy(dir, ['makefile', 'Makefile', 'GNUmakefile'].find((f) => fs.existsSync(path.join(dir, f))))) return buildLfCopy(dir, ['makefile', 'Makefile', 'GNUmakefile'].find((f) => fs.existsSync(path.join(dir, f))));
   if (hasMake) {
     log.push('$ make');
     res = await run('make', [], { cwd: dir });
@@ -71,7 +107,7 @@ export async function build(dir) {
     args.push('-lm', '-o', 'p.elf', '-Wl,-Map=p.map');
     log.push('$ avr-gcc ' + args.join(' '));
     res = await run('avr-gcc', args, { cwd: dir });
-    if (res.missing) return { ok: false, log: 'avr-gcc not found. Run ./setup.sh (macOS: brew tap osx-cross/avr && brew install avr-gcc)', diagnostics: [] };
+    if (res.missing) return { ok: false, log: 'avr-gcc not found. Run ./setup.sh (it installs the AVR toolchain for macOS, Debian/Ubuntu, Fedora and Arch)', diagnostics: [] };
   }
   const text = res.out + res.err;
   log.push(text);

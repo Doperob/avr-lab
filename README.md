@@ -6,14 +6,27 @@ LED, servo, L293D + DC motor + light barrier, a register inspector, a logic anal
 
 Everything runs **locally** (server binds to 127.0.0.1 only).
 
-## Install (macOS or Linux, once)
+## Install
 
-```bash
-./setup.sh      # avr-gcc (Homebrew osx-cross/avr), simavr, simulation host, web UI
-./start.sh      # opens http://localhost:5173
-```
+| System | How |
+|---|---|
+| **macOS** | `./setup.sh` (uses Homebrew: `osx-cross/avr` tap, libelf, Node, Python) then `./start.sh` |
+| **Linux** (Debian/Ubuntu, Fedora, Arch) | `./setup.sh` (uses apt / dnf / pacman; asks for sudo) then `./start.sh` |
+| **Windows 10/11** | double-click **`setup-windows.bat`**, then **`start-windows.bat`** (details below) |
 
-Needs: Homebrew (macOS) or apt (Linux), Node.js ≥ 18, git. Windows: use WSL2.
+Needs Node.js ≥ 18, Python 3, git; `setup.sh` installs what is missing and records it in `.setup-manifest` for the uninstaller.
+
+### Windows (via WSL2)
+
+AVR Lab is a Linux program (simavr, avr-gcc, a real terminal). On Windows it runs inside **WSL2** – a real Linux that ships with Windows – and you use it from your normal Windows browser.
+
+1. Once: open PowerShell **as Administrator** and run `wsl --install -d Ubuntu`, restart, and finish the Ubuntu user setup. (`setup-windows.bat` tells you this if WSL is missing.)
+2. Double-click `setup-windows.bat`. It copies AVR Lab to `~/avr-lab` inside Ubuntu and installs everything there.
+3. Double-click `start-windows.bat` and keep the window open. The browser opens `http://localhost:5173`.
+4. In the app press 📂 and pick your course folder: type the Windows path (`C:\Users\you\2026-27-avr`) or use the drive buttons.
+
+Tips: the repository works from `C:\...` but is faster inside Linux (`git clone` it into `~/` in the Ubuntu terminal). If you cloned it on Windows, `makefile`/`avr_makefile` often have CRLF line endings that Linux `make` rejects; AVR Lab detects this and builds from a converted temporary copy (and tells you how to fix it permanently with `git config core.autocrlf input`).
+A native Windows build without WSL is not provided (simavr, the pty terminal and the makefiles are POSIX).
 
 ### Use your course repo
 

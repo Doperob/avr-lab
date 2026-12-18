@@ -63,12 +63,14 @@ export class FileTree {
   // ---- workspace chooser (browse folders on this computer)
   async chooseWorkspace() {
     const st = await api('/api/status'); let cur = st.workspace || st.home;
+    const drives = st.wsl ? await api('/api/browse?path=/mnt').then((r) => r.dirs.filter((d) => /^[a-z]$/.test(d))).catch(() => []) : [];
     const dlg = h('dialog', { class: 'wsdlg' }); const pathIn = h('input', { type: 'text', size: 50 }), list = h('div', { class: 'brlist' }), info = h('div', { class: 'note' });
     const go = async (p) => { try { const r = await api('/api/browse?path=' + encodeURIComponent(p)); cur = r.path; pathIn.value = r.path; info.textContent = r.isProject ? `contains code (${r.main || 'makefile'})` : `${r.dirs.length} sub-folders`;
       list.replaceChildren(h('div', { class: 'ci', onclick: () => go(r.parent) }, '⬑ ..'), ...r.dirs.map((d) => h('div', { class: 'ci', onclick: () => go(r.path + '/' + d) }, '📁 ' + d))); } catch (e) { info.textContent = e.message; } };
     pathIn.onkeydown = (e) => { if (e.key === 'Enter') go(pathIn.value); };
     dlg.append(h('h3', { text: 'Open your workspace folder' }), h('div', { class: 'note', text: 'Pick the folder that contains your course folders (01_led, 02_..., makefile, avr_makefile).' }),
       h('div', { class: 'row' }, pathIn, h('button', { onclick: () => go(pathIn.value) }, 'Go')),
+      st.wsl ? h('div', { class: 'row' }, 'Windows drives: ', ...drives.map((d) => h('button', { onclick: () => go('/mnt/' + d) }, d.toUpperCase() + ':')), h('span', { class: 'note', text: 'or type a path like C:\\Users\\you\\2026-27-avr' })) : null,
       st.recent?.length ? h('div', { class: 'row' }, 'Recent: ', ...st.recent.slice(0, 4).map((r) => h('button', { onclick: () => go(r), title: r }, r.split('/').pop()))) : null, list, info,
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async () => { try { await api('/api/workspace', { method: 'POST', body: JSON.stringify({ path: cur }) }); dlg.close(); this.app.workspaceChosen(cur); } catch (e) { this.app.toast(e.message, 'error'); } } }, 'Use this folder'), h('button', { onclick: () => dlg.close() }, 'Cancel')));
     document.body.append(dlg); dlg.addEventListener('close', () => dlg.remove()); dlg.showModal(); go(cur);

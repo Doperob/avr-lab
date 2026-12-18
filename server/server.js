@@ -4,10 +4,11 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { build, disassemble, lineTable, toolsAvailable } from './toolchain.js';
+import { toLocalPath, isWSL } from './paths.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -24,7 +25,7 @@ fs.mkdirSync(BOARDS, { recursive: true });
 const cfgFile = path.join(DATA, 'config.json');
 let cfg = {}; try { cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8')); } catch {}
 const saveCfg = () => fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 1));
-const expand = (p) => (p || '').replace(/^~(?=$|\/)/, os.homedir());
+const expand = (p) => toLocalPath(p);
 let WORKSPACE = arg('workspace', process.env.AVR_SIM_WORKSPACE) || cfg.workspace || null;
 if (WORKSPACE) WORKSPACE = path.resolve(expand(WORKSPACE));
 if (WORKSPACE && !fs.existsSync(WORKSPACE)) WORKSPACE = null;
@@ -83,7 +84,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'); const p = decodeURIComponent(url.pathname); const q = (k) => url.searchParams.get(k) ?? '';
   if (!isSafeRequest(req)) { res.writeHead(403); return res.end('forbidden'); }
   try {
-    if (p === '/api/status') return json(res, 200, { tools: await toolsAvailable(), host: fs.existsSync(HOSTBIN), workspace: WORKSPACE, recent: cfg.recent || [], home: os.homedir(), data: DATA });
+    if (p === '/api/status') return json(res, 200, { tools: await toolsAvailable(), host: fs.existsSync(HOSTBIN), workspace: WORKSPACE, recent: cfg.recent || [], home: os.homedir(), data: DATA, wsl: isWSL(), platform: process.platform });
     if (p === '/api/workspace' && req.method === 'POST') {
       const d = path.resolve(expand(JSON.parse(await body(req)).path));
       if (!fs.existsSync(d) || !fs.statSync(d).isDirectory()) return json(res, 400, { error: 'not a folder: ' + d });
@@ -179,21 +180,30 @@ function simSocket(ws) {
   });
   ws.on('close', () => clients.delete(ws));
 }
-// The terminal uses `script` to get a real pseudo-terminal without native Node modules.
+// The terminal: a real pseudo-terminal through a small Python helper (macOS' `script` needs a tty on its own stdin, so it cannot be used here).
+const PTY_HELPER = path.join(ROOT, 'server', 'ptyhelper.py');
+const python = (() => { for (const c of ['python3', 'python']) { try { if (spawnSync(c, ['-c', 'import pty, termios']).status === 0) return c; } catch {} } return null; })();
 function terminal(ws, u) {
   let cwd; try { cwd = inWs(u.searchParams.get('dir') || ''); } catch { cwd = WORKSPACE || os.homedir(); }
   const cols = Math.max(20, +u.searchParams.get('cols') || 100), rows = Math.max(5, +u.searchParams.get('rows') || 16);
   const shell = process.env.SHELL && fs.existsSync(process.env.SHELL) ? process.env.SHELL : '/bin/bash';
-  const init = `stty cols ${cols} rows ${rows} 2>/dev/null; exec ${shell} -i`;
-  const args = process.platform === 'darwin' ? ['-q', '/dev/null', '/bin/sh', '-c', init] : ['-qfc', `/bin/sh -c '${init}'`, '/dev/null'];
-  const env = { ...process.env, TERM: 'xterm-256color', COLUMNS: String(cols), LINES: String(rows) };
-  let pty; try { pty = spawn('script', args, { cwd, env }); } catch (e) { ws.send(JSON.stringify({ t: 'data', d: `cannot start terminal: ${e.message}\r\n` })); return ws.close(); }
-  const out = (d) => ws.readyState === 1 && ws.send(JSON.stringify({ t: 'data', d: d.toString('utf8') }));
-  pty.stdout.on('data', out); pty.stderr.on('data', out);
-  pty.on('error', (e) => out(`terminal error: ${e.message}\r\n`));
-  pty.on('close', () => { if (ws.readyState === 1) { ws.send(JSON.stringify({ t: 'exit' })); ws.close(); } });
-  ws.on('message', (data) => { let m; try { m = JSON.parse(String(data)); } catch { return; } if (m.t === 'in' && typeof m.d === 'string') pty.stdin.write(m.d); });
-  ws.on('close', () => { try { pty.kill('SIGHUP'); } catch {} });
+  const env = { ...process.env, TERM: 'xterm-256color' };
+  const out = (d) => ws.readyState === 1 && ws.send(JSON.stringify({ t: 'data', d: typeof d === 'string' ? d : d.toString('utf8') }));
+  let proc, ctl = null;
+  try {
+    if (python) { proc = spawn(python, [PTY_HELPER, String(cols), String(rows), shell], { cwd, env, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] }); ctl = proc.stdio[3]; }
+    else if (process.platform === 'linux') proc = spawn('script', ['-qfc', `/bin/sh -c 'stty cols ${cols} rows ${rows} 2>/dev/null; exec ${shell} -i'`, '/dev/null'], { cwd, env });   // util-linux fallback
+    else { out('The terminal needs Python 3 (macOS: run "xcode-select --install"; it is part of the Command Line Tools).\r\n'); return ws.close(); }
+  } catch (e) { out(`cannot start terminal: ${e.message}\r\n`); return ws.close(); }
+  proc.stdout.on('data', out); proc.stderr.on('data', out);
+  proc.on('error', (e) => out(`terminal error: ${e.message}\r\n`));
+  proc.on('close', () => { if (ws.readyState === 1) { ws.send(JSON.stringify({ t: 'exit' })); ws.close(); } });
+  ws.on('message', (data) => {
+    let m; try { m = JSON.parse(String(data)); } catch { return; }
+    if (m.t === 'in' && typeof m.d === 'string') proc.stdin.write(m.d);
+    else if (m.t === 'resize' && ctl && Number.isInteger(m.cols) && Number.isInteger(m.rows)) ctl.write(`${m.cols} ${m.rows}\n`);
+  });
+  ws.on('close', () => { try { proc.kill('SIGHUP'); } catch {} });
 }
 
 server.listen(PORT, '127.0.0.1', () => {

@@ -45,11 +45,13 @@ if [ -s .setup-manifest ]; then
   echo "   recorded by setup.sh:"; sed 's/^/     /' .setup-manifest
   # reverse order (packages first, tap last); general-purpose tools are never removed without an explicit "y"
   while read -r kind what <&3; do   # fd 3 keeps stdin free for the questions
-    case "$what" in node|nodejs|npm|git|build-essential|make) q=askno;; *) q=ask;; esac
+    case "$what" in node|nodejs|npm|git|build-essential|base-devel|make|gcc|python|python3) q=askno;; *) q=ask;; esac
     case "$kind" in
       brew)     $q "   brew uninstall $what ?" && run "brew uninstall --ignore-dependencies $what" ;;
       brew-tap) $q "   brew untap $what ?"     && run "brew untap $what" ;;
       apt)      $q "   sudo apt-get remove $what ?" && run "sudo apt-get remove -y $what" ;;
+      dnf)      $q "   sudo dnf remove $what ?" && run "sudo dnf remove -y $what" ;;
+      pacman)   $q "   sudo pacman -Rns $what ?" && run "sudo pacman -Rns --noconfirm $what" ;;
     esac
   done 3< <(awk '{a[NR]=$0} END{for(i=NR;i>0;i--)print a[i]}' .setup-manifest)
   [ $DRY = 0 ] && : > .setup-manifest
