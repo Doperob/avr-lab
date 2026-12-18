@@ -1,4 +1,4 @@
-# AVR Lab – ATmega1284P simulator
+# AVR Lab – ATmega1284P simulator (THIS IS VIBE CODED IF THERE ARE ISSUES PLEASE MAKE AN ISSUE SO THAT IT CAN BE FIXED)
 
 Compile and run the C code of the microcontroller course **without the kit**: a cycle-accurate ATmega1284P (20 MHz)
 in your browser, a virtual breadboard that is wired like the course board, an HD44780 LCD, rotary encoder, button,
